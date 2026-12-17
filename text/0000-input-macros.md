@@ -6,18 +6,17 @@
 # Summary
 [summary]: #summary
 
-Add two prompt macros, `input!` and `inputln!`, to the standard library. They
-print a formatted prompt and then read and parse one line from standard input
-using [`std::io::parse_line`][parse_line].
+Add a prompt macro, `input!`, to the standard library. It prints a formatted
+prompt and then reads and parses one line from standard input using
+[`std::io::parse_line`][parse_line].
 
 ```rust
 let name: String = input!("Please enter your name: ")?;
 let age: u8 = input!("Hi {name}! How old are you? ")?;
-let color: String = inputln!("What's your favorite color, {name}?")?;
+let color: String = input!("What's your favorite color, {name}? ")?;
 ```
 
-`input!(...)` is `print!(...)` followed by `std::io::parse_line()`.
-`inputln!(...)` is `println!(...)` followed by `std::io::parse_line()`. Reading,
+`input!(...)` is `print!(...)` followed by `std::io::parse_line()`. Reading,
 flushing, trimming, parsing and the error type (`ParseLineError`) all come from
 `parse_line`. This RFC only adds the formatted prompt on top.
 
@@ -103,7 +102,7 @@ let action: Action = std::io::parse_line()?;
 ```
 
 Text games, quizzes, small CLIs and exercises at the end of a "learn
-`$LANGUAGE`" guide all look like this. With the macros:
+`$LANGUAGE`" guide all look like this. With the macro:
 
 ```rust
 let action: Action = input!("{player}, you have {hp} HP. Attack or flee? ")?;
@@ -141,14 +140,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   - `ParseLineError::Eof` if there is no more input (for example Ctrl-D),
   - `ParseLineError::Io(e)` for any other I/O error, including a line that is
     not valid UTF-8.
-
-`inputln!` is the same, but the prompt goes on its own line, like `println!`:
-
-```rust
-let color: String = inputln!("What's your favorite color?")?;
-// What's your favorite color?
-// > (user types here)
-```
 
 When there is no prompt, call `std::io::parse_line()` directly.
 
@@ -188,14 +179,14 @@ let guess: u32 = guess.trim().parse().expect("Please type a number!");
 to:
 
 ```rust
-let guess: u32 = inputln!("Please input your guess.").expect("Failed to read a number");
+let guess: u32 = input!("Please input your guess: ").expect("Failed to read a number");
 ```
 
 # Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
 
-Both macros are exported from `std` like `print!` and `println!`, and are
-available without imports.
+The macro is exported from `std` like `print!`, and is available without
+imports.
 
 ```rust
 #[macro_export]
@@ -209,33 +200,20 @@ macro_rules! input {
         $crate::io::parse_line()
     }};
 }
-
-#[macro_export]
-#[allow_internal_unstable(print_internals, format_args_nl)]
-macro_rules! inputln {
-    () => {{
-        $crate::print!("\n");
-        $crate::io::parse_line()
-    }};
-    ($($arg:tt)*) => {{
-        $crate::io::_print($crate::format_args_nl!($($arg)*));
-        $crate::io::parse_line()
-    }};
-}
 ```
 
 Semantics:
 
-- The prompt is written exactly as `print!` / `println!` would write it, with the
-  same formatting syntax and the same behavior on write failure.
+- The prompt is written exactly as `print!` would write it, with the same
+  formatting syntax and the same behavior on write failure.
 - Everything after the prompt is `std::io::parse_line()`: flushing stdout,
   reading one line from the global `Stdin` buffer, trimming, parsing with
   `FromStr`, and returning `ParseLineError` on failure. Any future change to
-  `parse_line` (for example the trimming rule) applies to the macros too.
+  `parse_line` (for example the trimming rule) applies to the macro too.
 - The return type is `Result<T, ParseLineError<<T as FromStr>::Err>>`, with `T`
   inferred from the context.
-- Like `parse_line`, the macros lock stdin for the read, and stdin stays locked
-  while `T::from_str` runs. Calling them while the current thread holds a
+- Like `parse_line`, the macro locks stdin for the read, and stdin stays locked
+  while `T::from_str` runs. Calling it while the current thread holds a
   `StdinLock` won't return (it may deadlock or panic); use `BufRead::parse_line`
   on the lock instead
   ([libs-team#979](https://github.com/rust-lang/libs-team/issues/979)).
@@ -244,8 +222,8 @@ Semantics:
 - As with `read_line`, there is no limit on line length.
 
 [Phosphorus-M/input-lib](https://github.com/Phosphorus-M/input-lib) implements
-these macros exactly as described here, on top of a copy of `parse_line` and
-`ParseLineError`, so they can be tried on stable Rust:
+this macro exactly as described here, on top of a copy of `parse_line` and
+`ParseLineError`, so it can be tried on stable Rust:
 
 ```sh
 cargo add input-lib
@@ -258,7 +236,7 @@ from, also provides prompt macros.
 # Drawbacks
 [drawbacks]: #drawbacks
 
-- Two more macros in the prelude, for something that is two lines without them.
+- One more macro in the prelude, for something that is two lines without it.
 - `input!("...")` hides that a flush and a read happen, which may surprise
   people later when they switch to `Stdin::read_line` and the prompt stops
   showing up before the read.
@@ -312,7 +290,7 @@ stops at EOF instead of yielding an error.
 
 ## Why not a dedicated input trait instead of `FromStr`?
 
-`parse_line` already settled on `FromStr`, and the macros follow it. Parsing
+`parse_line` already settled on `FromStr`, and the macro follows it. Parsing
 collections, tuples or structured input (`scan!`-style `"{x}, {y}"`) needs its
 own design and is out of scope. The common competitive-programming formats can
 be handled with what exists: one value per line works directly; several values
@@ -332,7 +310,7 @@ let items: Vec<u32> = line
 
 It has been: [prompt-rust](https://crates.io/crates/prompt-rust),
 [input-lib](https://github.com/Phosphorus-M/input-lib) and
-[input-macro](https://github.com/sunsetkookaburra/input-macro) implement these
+[input-macro](https://github.com/sunsetkookaburra/input-macro) implement prompt
 macros, and [text_io](https://crates.io/crates/text_io),
 [promptly](https://crates.io/crates/promptly) and
 [read_input](https://crates.io/crates/read_input) cover similar ground. The
@@ -341,8 +319,8 @@ not have to pick a crate in chapter 2 of the Book.
 
 ## Unbounded input
 
-The macros read a line the same way `read_line` does, with no size limit. They
-target interactive programs. Programs that read untrusted input should use
+The macro reads a line the same way `read_line` does, with no size limit. It
+targets interactive programs. Programs that read untrusted input should use
 `BufRead` with `take` or similar.
 
 ## What is the impact of not doing this?
@@ -377,7 +355,7 @@ Other languages:
 Rust crates:
 
 - [prompt-rust](https://github.com/bazylhorsey/prompt-rust), the base of
-  libs-team#970 and the macros in this RFC.
+  libs-team#970 and the macro in this RFC.
 - [input-lib](https://github.com/Phosphorus-M/input-lib), the implementation of
   this RFC.
 - [input-macro](https://github.com/sunsetkookaburra/input-macro)
@@ -411,21 +389,19 @@ Previous proposals:
 - Should `input!()` with no arguments be accepted, given that it is just
   `parse_line()`? Accepting it mirrors `println!()`, rejecting it leaves one
   way to read without a prompt.
-- Naming: `input!` / `inputln!`, or something closer to `parse_line` such as
-  `prompt!` / `promptln!`? Is it clear enough that the `ln` in `inputln!`
-  applies to the prompt and not to the input?
+- Naming: `input!`, or something closer to `parse_line` such as `prompt!`?
 - The trimming rule is still an open question in the `parse_line` tracking
   issue. [rust-lang/rust#167662](https://github.com/rust-lang/rust/pull/167662) 
   uses `str::trim`, which drops spaces at the edges of a
   `String` and makes a lone space unreadable as a `char`. The alternative is to
   strip only the line ending.
-- Should `inputln!` be dropped, since `input!("Guess?\n")` is equivalent?
 
 # Future possibilities
 [future-possibilities]: #future-possibilities
 
-- Chapter 2 of the Book could use `inputln!` or `parse_line`, and introduce
+- Chapter 2 of the Book could use `input!` or `parse_line`, and introduce
   `String` buffers, borrowing and `read_line` later.
+- `inputln!`, left out since `input!("Guess?\n")` is equivalent.
 - An `einput!` variant writing the prompt to stderr, for programs whose stdout
   is piped.
 - Structured input (`scan!`) and `FromStr`-like parsing for tuples and
